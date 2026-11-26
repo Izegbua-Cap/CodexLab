@@ -308,61 +308,55 @@ Suggested Codex prompts:
 - `Review my uncommitted changes, tell me if the bug fixes and search feature are complete, then commit them with a clear message.`
 - `Prepare this repo for a pull request by summarizing the user-visible and code-level changes.`
 
-## Verification
+## Changes on `codex/lab-fixes` and how to verify them
 
-Use the commands below after you finish the lab, or ask Codex to run them and summarize the results.
+Tasks 2 and 3 above describe the exercises as they appear in the starter code. The checks below describe the completed behavior on this branch. The expected task IDs assume the original sample data in `data/tasks.json`. Run the read-only checks before the completion check, which changes the saved data.
 
-Suggested verification prompt:
-
-- `Run the verification steps for this lab and tell me whether the repository now behaves correctly.`
-
-Note: the completion endpoint writes to `data/tasks.json` after you fix Bug B. That is expected during testing. Just make sure you ask Codex to review that file before the final commit.
-
-### Verify the application still runs
+Start the app from the repository root if it is not already running.
 
 ```bash
-uvicorn app.main:app --reload
+.venv/bin/uvicorn app.main:app --reload
 ```
 
-### Verify Bug A is fixed
+You can also run these checks in [Swagger UI](http://127.0.0.1:8000/docs). Expand the relevant endpoint, click **Try it out**, fill in the parameters, and click **Execute**. Check the **Response body** after each request.
+
+### 1. Status filtering
+
+`GET /tasks` compares each task’s status with the requested value, `open` or `done`. Without a filter, it returns all tasks.
 
 ```bash
+curl "http://127.0.0.1:8000/tasks"
 curl "http://127.0.0.1:8000/tasks?status=open"
 curl "http://127.0.0.1:8000/tasks?status=done"
 ```
 
-Expected result:
+Expect IDs 1–4 without parameters, IDs 1, 3, and 4 with `status=open`, and ID 2 with `status=done`. In Swagger, leave `q` blank for these checks.
 
-- `status=open` returns only open tasks
-- `status=done` returns only completed tasks
+### 2. Case-insensitive search
 
-### Verify Bug B is fixed
-
-```bash
-curl -X POST http://127.0.0.1:8000/tasks/3/complete
-curl http://127.0.0.1:8000/tasks/3
-```
-
-Expected result:
-
-- The second response shows `"status": "done"`
-- The task also includes a non-null `completed_at`
-
-### Verify the new feature works
+The optional `q` parameter matches text anywhere in the title or description, regardless of case. When both filters are supplied, a task must match both. Omitting `q` skips text matching.
 
 ```bash
-curl "http://127.0.0.1:8000/tasks?q=launch"
-curl "http://127.0.0.1:8000/tasks?q=report"
+curl "http://127.0.0.1:8000/tasks?q=WoRkSh"
+curl "http://127.0.0.1:8000/tasks?q=ONBOARD"
 curl "http://127.0.0.1:8000/tasks?status=open&q=plan"
+curl "http://127.0.0.1:8000/tasks?status=done&q=plan"
 ```
 
-Expected result:
+The first two requests return task 3 by matching part of its title and description, respectively. The third returns task 3 because it is open and matches `plan`. The fourth returns `[]` because task 3 is open. In Swagger, enter the same values in the `q` and `status` fields of **GET /tasks**.
 
-- each request returns only tasks whose title or description matches the query
-- search remains case-insensitive
-- combined filters behave correctly
+### 3. Completion persists
 
-If you are using Codex Cloud, you can use the same prompts. Codex should still inspect the repository, edit files, and run the verification commands in the workspace environment.
+The completion endpoint sets the task’s status and completion timestamp, then saves the updated record to `data/tasks.json` before responding.
+
+```bash
+curl -X POST "http://127.0.0.1:8000/tasks/1/complete"
+curl "http://127.0.0.1:8000/tasks/1"
+```
+
+Both responses should show task 1 with `"status": "done"` and the same non-null `completed_at` timestamp. In Swagger, execute **POST /tasks/{task_id}/complete** with `task_id=1`, then execute **GET /tasks/{task_id}** with the same ID and compare the responses.
+
+The POST changes the local sample data. Use `git diff -- data/tasks.json` to see the saved change and keep any test-only changes out of your commit.
 
 ## Example Workflow in Codex
 
